@@ -1,0 +1,280 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>FloodGuard Admin Dashboard</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            margin: 0;
+            padding: 20px;
+            color: #243447;
+        }
+
+        header {
+            background: #123b62;
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .logout-button {
+            background: #d64545;
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin: 25px 0;
+        }
+
+        .summary-card {
+            background: white;
+            padding: 20px;
+            border-radius: 9px;
+            box-shadow: 0 2px 8px #0001;
+        }
+
+        .summary-card h3 {
+            margin: 0 0 10px;
+        }
+
+        .summary-card p {
+            font-size: 26px;
+            font-weight: bold;
+            margin: 0;
+        }
+
+        .report-card {
+            background: white;
+            padding: 20px;
+            border-radius: 9px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 8px #0001;
+        }
+
+        .status {
+            font-weight: bold;
+        }
+
+        .pending {
+            color: #b7791f;
+        }
+
+        .approved {
+            color: #16803c;
+        }
+
+        .rejected {
+            color: #c53030;
+        }
+
+        .action-form {
+            display: inline-block;
+            margin: 8px 8px 0 0;
+        }
+
+        .approve-button,
+        .reject-button {
+            border: none;
+            padding: 10px 15px;
+            border-radius: 5px;
+            color: white;
+            cursor: pointer;
+        }
+
+        .approve-button {
+            background: #16803c;
+        }
+
+        .reject-button {
+            background: #c53030;
+        }
+
+        .message {
+            background: #e0f2fe;
+            padding: 12px;
+            border-radius: 6px;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 10px;
+            }
+
+            header {
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+
+    <div>
+        <h2>FloodGuard Admin Dashboard</h2>
+        <p>Citizen Flood Report Verification</p>
+    </div>
+
+    <form method="POST" action="{{ url_for('admin_logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="logout-button" type="submit">Logout</button>
+    </form>
+
+</header>
+
+
+{% with messages = get_flashed_messages() %}
+    {% for message in messages %}
+        <p class="message">{{ message }}</p>
+    {% endfor %}
+{% endwith %}
+
+
+<section class="summary">
+
+    <div class="summary-card">
+        <h3>Total Pending</h3>
+        <p>{{ pending_count }}</p>
+    </div>
+
+    <div class="summary-card">
+        <h3>Approved</h3>
+        <p>{{ approved_count }}</p>
+    </div>
+
+    <div class="summary-card">
+        <h3>Rejected</h3>
+        <p>{{ rejected_count }}</p>
+    </div>
+
+</section>
+
+
+<h2>Submitted Flood Reports</h2>
+
+
+{% if reports %}
+
+    {% for report in reports %}
+
+        <div class="report-card">
+
+            <h3>Report #{{ report.report_id }}</h3>
+
+            <p>
+                <strong>Location:</strong>
+                {{ report.location_name }}
+            </p>
+
+            <p>
+                <strong>Description:</strong>
+                {{ report.report_description }}
+            </p>
+
+            <p>
+                <strong>Status:</strong>
+
+                <span class="status
+                    {% if report.report_status == 'Approved' %}
+                        approved
+                    {% elif report.report_status == 'Rejected' %}
+                        rejected
+                    {% else %}
+                        pending
+                    {% endif %}
+                ">
+                    {{ report.report_status or 'Pending' }}
+                </span>
+            </p>
+
+
+            {% if report.report_status == 'Pending' %}
+
+                <form
+                    class="action-form"
+                    method="POST"
+                    action="{{ url_for(
+                        'update_report_status',
+                        report_id=report.report_id
+                    ) }}"
+                >
+
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="{{ csrf_token }}"
+                    >
+
+                    <input
+                        type="hidden"
+                        name="status"
+                        value="Approved"
+                    >
+
+                    <button class="approve-button" type="submit">
+                        Approve
+                    </button>
+
+                </form>
+
+
+                <form
+                    class="action-form"
+                    method="POST"
+                    action="{{ url_for(
+                        'update_report_status',
+                        report_id=report.report_id
+                    ) }}"
+                >
+
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="{{ csrf_token }}"
+                    >
+
+                    <input
+                        type="hidden"
+                        name="status"
+                        value="Rejected"
+                    >
+
+                    <button class="reject-button" type="submit">
+                        Reject
+                    </button>
+
+                </form>
+
+            {% endif %}
+
+        </div>
+
+    {% endfor %}
+
+{% else %}
+
+    <p>No flood reports have been submitted yet.</p>
+
+{% endif %}
+
+</body>
+</html>

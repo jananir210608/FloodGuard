@@ -1,0 +1,28 @@
+
+{
+  "id": "/dashboard",
+  "name": "FloodGuard - Urban Flood Monitoring",
+  "short_name": "FloodGuard",
+  "description": "AI-Based Urban Flood Monitoring System",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#087e8b",
+  "icons": [
+    {
+      "src": "/static/floodguard-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/floodguard-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
+

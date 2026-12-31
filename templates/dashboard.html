@@ -1,0 +1,170 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>FloodGuard | AI Flood Monitoring</title>
+
+    <link rel="manifest" href="/static/manifest.json">
+    <meta name="theme-color" content="#087e8b">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="FloodGuard">
+
+    <link rel="stylesheet"
+          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+<header>
+    <h1>FloodGuard</h1>
+    <p>AI-Based Urban Flood Monitoring System</p>
+</header>
+
+<main>
+
+    <section>
+        <h2>Weather Monitoring</h2>
+
+        <label for="location">Select Location:</label>
+
+        <select id="location">
+            <option value="Chennai">Chennai</option>
+            <option value="Tambaram">Tambaram</option>
+            <option value="Avadi">Avadi</option>
+            <option value="Velachery">Velachery</option>
+        </select>
+
+        <div class="weather-container">
+
+            <div class="weather-card">
+                <h3>Temperature</h3>
+                <p id="temperature">--</p>
+            </div>
+
+            <div class="weather-card">
+                <h3>Humidity</h3>
+                <p id="humidity">--</p>
+            </div>
+
+            <div class="weather-card">
+                <h3>Rainfall</h3>
+                <p id="rainfall">--</p>
+            </div>
+
+            <div class="weather-card">
+                <h3>Wind Speed</h3>
+                <p id="wind">--</p>
+            </div>
+
+        </div>
+
+        <p id="weather-status">Loading weather...</p>
+        <p id="weather-time"></p>
+    </section>
+
+    <section>
+        <h2>Location Map</h2>
+        <div id="map" style="height:350px;width:100%;"></div>
+    </section>
+
+    <section>
+        <h2>Rainfall Monitoring Chart</h2>
+        <div style="height:300px;">
+            <canvas id="rainChart"></canvas>
+        </div>
+    </section>
+
+    <section>
+        <h2>Historical Rainfall Analysis</h2>
+
+        <p id="analysis-status">Loading rainfall data...</p>
+
+        <div style="overflow-x:auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Zone</th>
+                        <th>Average Rainfall</th>
+                        <th>Maximum Rainfall</th>
+                    </tr>
+                </thead>
+
+                <tbody id="rainfall-table-body"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section>
+        <h2>Submit Flood Report</h2>
+
+        <form id="flood-report-form">
+
+            <label for="report-location">Location</label>
+
+            <select id="report-location" required>
+                <option value="">Select affected location</option>
+                <option value="Chennai">Chennai</option>
+                <option value="Tambaram">Tambaram</option>
+                <option value="Avadi">Avadi</option>
+                <option value="Velachery">Velachery</option>
+            </select>
+
+            <label for="report-description">Description</label>
+
+            <textarea
+                id="report-description"
+                placeholder="Describe the waterlogging situation"
+                required
+            ></textarea>
+
+            <button type="submit">Submit Report</button>
+
+            <p id="report-status"></p>
+
+        </form>
+    </section>
+
+    <section id="agent-dashboard">
+        <h2>FloodGuard AI Agents</h2>
+        <p>Loading agent information...</p>
+    </section>
+
+    <section id="decision-trace-section">
+
+        <h2>Agent Decision Trace</h2>
+
+        <p>
+            Follow how the five specialized agents collect,
+            assess and communicate information.
+        </p>
+
+        <div id="decision-trace-content">
+            <p>
+                Decision trace will appear after the AI agents
+                complete their analysis.
+            </p>
+        </div>
+
+    </section>
+
+</main>
+
+<footer>
+    <p>FloodGuard | AI-Based Urban Flood Monitoring System</p>
+    <p>Evidence-based monitoring and human review support.</p>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<!-- Load script.js only once -->
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+
+</body>
+</html>
