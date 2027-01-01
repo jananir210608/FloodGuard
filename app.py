@@ -2,6 +2,8 @@
 import os
 import secrets
 import hmac
+import logging
+
 from flask import (
     Flask,
     render_template,
@@ -13,8 +15,10 @@ from flask import (
     url_for,
     flash
 )
+
 import requests
 import pandas as pd
+
 from pathlib import Path
 from datetime import datetime
 
@@ -22,15 +26,24 @@ from database.db import get_connection
 from agents.orchestrator import AIOrchestrator
 
 
+# ==========================================
+# APPLICATION CONFIGURATION
+# ==========================================
+
 app = Flask(__name__)
 
 app.secret_key = os.getenv("FLASK_SECRET_KEY")
 
 if not app.secret_key:
-    raise RuntimeError("FLASK_SECRET_KEY is missing from .env")
+    raise RuntimeError("FLASK_SECRET_KEY is missing.")
 
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.getenv(
+    "COOKIE_SECURE", "true"
+).lower() == "true"
+
+logging.basicConfig(level=logging.INFO)
 
 ai_orchestrator = AIOrchestrator()
 
@@ -79,20 +92,66 @@ def service_worker():
 
 
 # ==========================================
+# DATABASE HEALTH CHECK
+# ==========================================
+
+@app.route("/api/health/database")
+def database_health():
+
+    connection = None
+
+    try:
+        connection = get_connection()
+
+        if connection is None:
+            app.logger.error("Database health check: connection failed.")
+
+            return jsonify({
+                "status": "failed",
+                "message": "Database connection failed."
+            }), 503
+
+        cursor = connection.cursor()
+
+        cursor.execute("SELECT 1")
+        cursor.fetchone()
+
+        cursor.close()
+
+        return jsonify({
+            "status": "connected",
+            "message": "Database connection successful."
+        })
+
+    except Exception:
+        app.logger.exception("Database health check error.")
+
+        return jsonify({
+            "status": "failed",
+            "message": "Database health check failed. Check server logs."
+        }), 500
+
+    finally:
+        if connection:
+            connection.close()
+
+
+# ==========================================
 # WEATHER DATABASE STORAGE
 # ==========================================
 
 def save_weather(location, weather):
 
-    connection = get_connection()
-
-    if connection is None:
-        print("Database connection failed.")
-        return False
-
+    connection = None
     cursor = None
 
     try:
+        connection = get_connection()
+
+        if connection is None:
+            app.logger.error("Database connection failed while saving weather.")
+            return False
+
         cursor = connection.cursor()
 
         cursor.execute(
@@ -104,6 +163,7 @@ def save_weather(location, weather):
 
         if result:
             location_id = result[0]
+
         else:
             coordinates = LOCATIONS[location]
 
@@ -140,17 +200,22 @@ def save_weather(location, weather):
         )
 
         connection.commit()
+
         return True
 
-    except Exception as error:
-        connection.rollback()
-        print("Database storage error:", error)
+    except Exception:
+        if connection:
+            connection.rollback()
+
+        app.logger.exception("Weather database storage error.")
         return False
 
     finally:
         if cursor:
             cursor.close()
-        connection.close()
+
+        if connection:
+            connection.close()
 
 
 # ==========================================
@@ -161,7 +226,9 @@ def save_weather(location, weather):
 def get_weather(location):
 
     if location not in LOCATIONS:
-        return jsonify({"error": "Location not found"}), 404
+        return jsonify({
+            "error": "Location not found."
+        }), 404
 
     coordinates = LOCATIONS[location]
 
@@ -183,15 +250,24 @@ def get_weather(location):
     }
 
     try:
-        response = requests.get(url, params=params, timeout=15)
+        response = requests.get(
+            url,
+            params=params,
+            timeout=20
+        )
+
         response.raise_for_status()
 
         data = response.json()
+
         current = data["current"]
         hourly = data["hourly"]
 
         upcoming = [
-            {"time": time, "rainfall": rainfall}
+            {
+                "time": time,
+                "rainfall": rainfall
+            }
             for time, rainfall in zip(
                 hourly["time"],
                 hourly["precipitation"]
@@ -210,18 +286,23 @@ def get_weather(location):
             "forecast": upcoming
         }
 
-        result["database_saved"] = save_weather(location, result)
+        result["database_saved"] = save_weather(
+            location,
+            result
+        )
 
         return jsonify(result)
 
-    except requests.RequestException as error:
-        print("Weather API error:", error)
+    except requests.RequestException:
+        app.logger.exception("Weather API request failed.")
+
         return jsonify({
             "error": "Weather service is temporarily unavailable."
         }), 502
 
-    except (KeyError, TypeError, ValueError) as error:
-        print("Weather data error:", error)
+    except (KeyError, TypeError, ValueError):
+        app.logger.exception("Weather response processing failed.")
+
         return jsonify({
             "error": "Unable to process weather information."
         }), 502
@@ -244,20 +325,38 @@ def agent_weather():
 
     coordinates = LOCATIONS[location]
 
-    result = ai_orchestrator.run_weather_agent(
-        coordinates["latitude"],
-        coordinates["longitude"]
-    )
+    try:
+        result = ai_orchestrator.run_weather_agent(
+            coordinates["latitude"],
+            coordinates["longitude"]
+        )
 
-    return jsonify(result)
+        return jsonify(result)
+
+    except Exception:
+        app.logger.exception("Weather Agent failed.")
+
+        return jsonify({
+            "success": False,
+            "message": "Weather Agent could not retrieve observations."
+        }), 500
 
 
 @app.route("/api/agent/rainfall")
 def agent_rainfall():
 
-    result = ai_orchestrator.run_rainfall_agent()
+    try:
+        result = ai_orchestrator.run_rainfall_agent()
 
-    return jsonify(result)
+        return jsonify(result)
+
+    except Exception:
+        app.logger.exception("Rainfall Agent failed.")
+
+        return jsonify({
+            "success": False,
+            "message": "Rainfall Agent failed."
+        }), 500
 
 
 @app.route("/api/agent/analyze")
@@ -273,12 +372,21 @@ def analyze_all_agents():
 
     coordinates = LOCATIONS[location]
 
-    result = ai_orchestrator.run_all_agents(
-        coordinates["latitude"],
-        coordinates["longitude"]
-    )
+    try:
+        result = ai_orchestrator.run_all_agents(
+            coordinates["latitude"],
+            coordinates["longitude"]
+        )
 
-    return jsonify(result)
+        return jsonify(result)
+
+    except Exception:
+        app.logger.exception("AI Agent orchestration failed.")
+
+        return jsonify({
+            "success": False,
+            "message": "Unable to complete agent analysis."
+        }), 500
 
 
 # ==========================================
@@ -302,7 +410,11 @@ def rainfall_analysis():
 
     try:
         df = pd.read_csv(file_path)
-        df = df.astype(object).where(pd.notna(df), None)
+
+        df = df.astype(object).where(
+            pd.notna(df),
+            None
+        )
 
         records = df.to_dict(orient="records")
 
@@ -312,8 +424,8 @@ def rainfall_analysis():
             "rainfall_analysis": records
         })
 
-    except Exception as error:
-        print("Rainfall analysis error:", error)
+    except Exception:
+        app.logger.exception("Rainfall analysis error.")
 
         return jsonify({
             "success": False,
@@ -353,21 +465,26 @@ def submit_flood_report():
             "message": "Please enter a report description."
         }), 400
 
-    connection = get_connection()
-
-    if connection is None:
-        return jsonify({
-            "success": False,
-            "message": "Database connection failed."
-        }), 500
-
+    connection = None
     cursor = None
 
     try:
+        connection = get_connection()
+
+        if connection is None:
+            return jsonify({
+                "success": False,
+                "message": "Database connection failed."
+            }), 503
+
         cursor = connection.cursor()
 
         cursor.execute(
-            "SELECT location_id FROM locations WHERE location_name = %s",
+            """
+            SELECT location_id
+            FROM locations
+            WHERE location_name = %s
+            """,
             (location,)
         )
 
@@ -375,6 +492,7 @@ def submit_flood_report():
 
         if result:
             location_id = result[0]
+
         else:
             coordinates = LOCATIONS[location]
 
@@ -399,7 +517,11 @@ def submit_flood_report():
             (location_id, report_description, report_status)
             VALUES (%s, %s, %s)
             """,
-            (location_id, description, "Pending")
+            (
+                location_id,
+                description,
+                "Pending"
+            )
         )
 
         connection.commit()
@@ -409,9 +531,11 @@ def submit_flood_report():
             "message": "Flood report submitted successfully!"
         })
 
-    except Exception as error:
-        connection.rollback()
-        print("Flood report error:", error)
+    except Exception:
+        if connection:
+            connection.rollback()
+
+        app.logger.exception("Flood report submission failed.")
 
         return jsonify({
             "success": False,
@@ -421,7 +545,9 @@ def submit_flood_report():
     finally:
         if cursor:
             cursor.close()
-        connection.close()
+
+        if connection:
+            connection.close()
 
 
 # ==========================================
@@ -448,7 +574,10 @@ def valid_csrf_token():
     return (
         bool(submitted_token)
         and bool(stored_token)
-        and hmac.compare_digest(submitted_token, stored_token)
+        and hmac.compare_digest(
+            submitted_token,
+            stored_token
+        )
     )
 
 
@@ -468,13 +597,15 @@ def admin_login():
         admin_password = os.getenv("ADMIN_PASSWORD")
 
         if not admin_password:
-            flash("Admin password is not configured in .env.")
+            flash("Admin password is not configured.")
             return render_template("admin_login.html")
 
         if hmac.compare_digest(password, admin_password):
 
             session.clear()
+
             session["admin_logged_in"] = True
+
             create_csrf_token()
 
             return redirect(url_for("admin_dashboard"))
@@ -494,14 +625,15 @@ def admin_dashboard():
     if not admin_logged_in():
         return redirect(url_for("admin_login"))
 
-    connection = get_connection()
-
-    if connection is None:
-        return "Database connection failed.", 500
-
+    connection = None
     cursor = None
 
     try:
+        connection = get_connection()
+
+        if connection is None:
+            return "Database connection failed.", 503
+
         cursor = connection.cursor(dictionary=True)
 
         cursor.execute(
@@ -544,14 +676,17 @@ def admin_dashboard():
             csrf_token=create_csrf_token()
         )
 
-    except Exception as error:
-        print("Admin dashboard error:", error)
+    except Exception:
+        app.logger.exception("Admin dashboard error.")
+
         return "Unable to load admin reports.", 500
 
     finally:
         if cursor:
             cursor.close()
-        connection.close()
+
+        if connection:
+            connection.close()
 
 
 # ==========================================
@@ -576,15 +711,16 @@ def update_report_status(report_id):
         flash("Invalid report status.")
         return redirect(url_for("admin_dashboard"))
 
-    connection = get_connection()
-
-    if connection is None:
-        flash("Database connection failed.")
-        return redirect(url_for("admin_dashboard"))
-
+    connection = None
     cursor = None
 
     try:
+        connection = get_connection()
+
+        if connection is None:
+            flash("Database connection failed.")
+            return redirect(url_for("admin_dashboard"))
+
         cursor = connection.cursor()
 
         cursor.execute(
@@ -599,22 +735,29 @@ def update_report_status(report_id):
         if cursor.rowcount == 0:
             connection.rollback()
             flash("Report not found.")
+
         else:
             connection.commit()
+
             flash(
                 "Report #" + str(report_id)
                 + " marked as " + new_status + "."
             )
 
-    except Exception as error:
-        connection.rollback()
-        print("Admin status update error:", error)
+    except Exception:
+        if connection:
+            connection.rollback()
+
+        app.logger.exception("Admin status update error.")
+
         flash("Unable to update report status.")
 
     finally:
         if cursor:
             cursor.close()
-        connection.close()
+
+        if connection:
+            connection.close()
 
     return redirect(url_for("admin_dashboard"))
 
@@ -642,4 +785,8 @@ def admin_logout():
 # ==========================================
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", 5000)),
+        debug=False
+    )
