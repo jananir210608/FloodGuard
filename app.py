@@ -39,9 +39,9 @@ if not app.secret_key:
 
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-app.config["SESSION_COOKIE_SECURE"] = os.getenv(
-    "COOKIE_SECURE", "true"
-).lower() == "true"
+app.config["SESSION_COOKIE_SECURE"] = (
+    os.getenv("COOKIE_SECURE", "true").lower() == "true"
+)
 
 logging.basicConfig(level=logging.INFO)
 
@@ -99,12 +99,15 @@ def service_worker():
 def database_health():
 
     connection = None
+    cursor = None
 
     try:
         connection = get_connection()
 
         if connection is None:
-            app.logger.error("Database health check: connection failed.")
+            app.logger.error(
+                "Database health check: connection failed."
+            )
 
             return jsonify({
                 "status": "failed",
@@ -112,11 +115,8 @@ def database_health():
             }), 503
 
         cursor = connection.cursor()
-
         cursor.execute("SELECT 1")
         cursor.fetchone()
-
-        cursor.close()
 
         return jsonify({
             "status": "connected",
@@ -128,10 +128,13 @@ def database_health():
 
         return jsonify({
             "status": "failed",
-            "message": "Database health check failed. Check server logs."
+            "message": "Database health check failed."
         }), 500
 
     finally:
+        if cursor:
+            cursor.close()
+
         if connection:
             connection.close()
 
@@ -149,13 +152,19 @@ def save_weather(location, weather):
         connection = get_connection()
 
         if connection is None:
-            app.logger.error("Database connection failed while saving weather.")
+            app.logger.error(
+                "Database connection failed while saving weather."
+            )
             return False
 
         cursor = connection.cursor()
 
         cursor.execute(
-            "SELECT location_id FROM locations WHERE location_name = %s",
+            """
+            SELECT location_id
+            FROM locations
+            WHERE location_name = %s
+            """,
             (location,)
         )
 
@@ -185,8 +194,14 @@ def save_weather(location, weather):
         cursor.execute(
             """
             INSERT INTO weather_records
-            (location_id, temperature, humidity,
-             rainfall, wind_speed, recorded_at)
+            (
+                location_id,
+                temperature,
+                humidity,
+                rainfall,
+                wind_speed,
+                recorded_at
+            )
             VALUES (%s, %s, %s, %s, %s, %s)
             """,
             (
@@ -208,6 +223,7 @@ def save_weather(location, weather):
             connection.rollback()
 
         app.logger.exception("Weather database storage error.")
+
         return False
 
     finally:
@@ -232,6 +248,7 @@ def get_weather(location):
 
     coordinates = LOCATIONS[location]
 
+    # Correct Open-Meteo API URL
     url = "https://api.open-meteo.com/v1/forecast"
 
     params = {
@@ -250,6 +267,10 @@ def get_weather(location):
     }
 
     try:
+        app.logger.info(
+            "Requesting weather information for %s", location
+        )
+
         response = requests.get(
             url,
             params=params,
@@ -291,17 +312,26 @@ def get_weather(location):
             result
         )
 
+        app.logger.info(
+            "Weather information retrieved successfully for %s",
+            location
+        )
+
         return jsonify(result)
 
     except requests.RequestException:
-        app.logger.exception("Weather API request failed.")
+        app.logger.exception(
+            "Weather API request failed for %s", location
+        )
 
         return jsonify({
             "error": "Weather service is temporarily unavailable."
         }), 502
 
     except (KeyError, TypeError, ValueError):
-        app.logger.exception("Weather response processing failed.")
+        app.logger.exception(
+            "Weather response processing failed for %s", location
+        )
 
         return jsonify({
             "error": "Unable to process weather information."
@@ -785,6 +815,7 @@ def admin_logout():
 # ==========================================
 
 if __name__ == "__main__":
+
     app.run(
         host="0.0.0.0",
         port=int(os.getenv("PORT", 5000)),
