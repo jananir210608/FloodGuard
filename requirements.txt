@@ -1,1 +1,6 @@
-python -m pip freeze > requirements.txt
+Flask
+gunicorn
+python-dotenv
+mysql-connector-python
+requests
+pandas
